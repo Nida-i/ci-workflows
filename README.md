@@ -33,6 +33,7 @@ jobs:
     uses: Nida-i/ci-workflows/.github/workflows/component-ci.yml@main
     permissions:
       contents: write
+      packages: read
     secrets:
       sonar_token: ${{ secrets.SONAR_TOKEN }}
 ```
