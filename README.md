@@ -14,7 +14,7 @@ The component name is the name of the calling repository, in lower case. It is u
 
 - `pom.xml` at the root: Java 21, Maven.
 - `Dockerfile` that packages the jar found in `target/`.
-- `deploy/helm/<component>`: the Helm chart. Optional test cases in its `ci/` folder: `*-values.yaml` must render valid manifests, `*-invalid.yaml` must be rejected. Exclude that folder from the package with a `.helmignore` file.
+- `deploy/helm/<component>`: the Helm chart, usually based on `library--chart`. Commit `Chart.lock`, not the downloaded `charts/` folder. Optional test cases in its `ci/` folder: `*-values.yaml` must render valid manifests, `*-invalid.yaml` must be rejected. Exclude that folder from the package with a `.helmignore` file.
 
 ## Usage
 

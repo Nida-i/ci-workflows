@@ -139,6 +139,7 @@ jobs:
         REGISTRY_USER: ${{ github.actor }}
       run: |
         echo "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
+        helm dependency build "deploy/helm/$COMPONENT"   # library--chart, à la version de Chart.lock
         helm package "deploy/helm/$COMPONENT" --version "$VERSION" --app-version "$VERSION" --destination dist
         helm push "dist/$COMPONENT-$VERSION.tgz" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
 

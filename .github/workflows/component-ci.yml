@@ -61,6 +61,7 @@ jobs:
         shopt -s nullglob
         CHART="deploy/helm/$COMPONENT"
         validate() { docker run -i --rm "$KUBECONFORM_IMAGE" -strict -summary -; }
+        helm dependency build "$CHART"   # library--chart, à la version de Chart.lock
         helm lint "$CHART"
         echo "Valeurs par défaut"
         helm template ci "$CHART" | validate
