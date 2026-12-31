@@ -1,0 +1,114 @@
+# Workflow réutilisable : construit, teste et analyse un composant déployé, sans rien publier d'autre que sa doc d'API.
+# Le nom du composant est celui du dépôt appelant.
+name: Component CI
+
+on:
+  workflow_call:
+    inputs:
+      openapi:
+        description: Extraire la spécification OpenAPI et publier Swagger UI sur GitHub Pages
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      sonar_token:
+        description: Jeton d'analyse SonarCloud
+        required: true
+
+env:
+  KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform:v0.6.7
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # publication sur la branche gh-pages
+
+    steps:
+    # 1. On récupère le code source
+    - name: Checkout repository
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        fetch-depth: 0
+
+    - name: Set component name
+      run: |
+        COMPONENT="${GITHUB_REPOSITORY#*/}"
+        echo "COMPONENT=${COMPONENT,,}" >> "$GITHUB_ENV"
+
+    # 2. On installe Java 21 sur le serveur
+    - name: Set up JDK 21
+      uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        cache: maven # Active le cache pour télécharger les dépendances plus vite aux prochains lancements
+
+    # 3. On lance les tests Maven et on produit le jar
+    # Testcontainers démarre lui-même un PostgreSQL éphémère via le Docker du runner
+    - name: Build and Test
+      run: mvn clean verify -B
+
+    # 3 bis. On vérifie que l'image Docker se construit (sans la publier : c'est le rôle du workflow Release)
+    - name: Build Docker image (no push)
+      run: docker build -t "$COMPONENT:ci" .
+
+    # 3 ter. On vérifie le chart Helm : lint, puis validation des manifestes contre le schéma Kubernetes.
+    # Cas de test du composant, dans deploy/helm/<composant>/ci : *-values.yaml doit passer, *-invalid.yaml doit échouer.
+    - name: Check Helm chart
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        CHART="deploy/helm/$COMPONENT"
+        validate() { docker run -i --rm "$KUBECONFORM_IMAGE" -strict -summary -; }
+        helm lint "$CHART"
+        echo "Valeurs par défaut"
+        helm template ci "$CHART" | validate
+        for values in "$CHART"/ci/*-values.yaml; do
+          echo "$values"
+          helm template ci "$CHART" -f "$values" | validate
+        done
+        for values in "$CHART"/ci/*-invalid.yaml; do
+          if helm template ci "$CHART" -f "$values" >/dev/null 2>&1; then
+            echo "::error file=$values::Ces valeurs devraient être refusées par le chart"
+            exit 1
+          fi
+          echo "$values : refusé, comme attendu"
+        done
+
+    # 4. On lance uniquement l'analyse SonarCloud AVEC le token
+    - name: SonarCloud Scan
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        SONAR_TOKEN: ${{ secrets.sonar_token }}
+      run: mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -B
+
+    # 5. Démarrage éphémère de l'API (avec son PostgreSQL Testcontainers) pour extraire la spécification OpenAPI
+    - name: Extract OpenAPI JSON
+      if: inputs.openapi
+      run: |
+        mvn spring-boot:test-run -B > app.log 2>&1 &
+        for _ in $(seq 1 60); do
+          curl -sf http://localhost:8080/v3/api-docs -o openapi.json && break
+          sleep 3
+        done
+        kill %1 || true
+        test -s openapi.json || { cat app.log; exit 1; }
+
+    # 6. Génération du site statique Swagger UI
+    - name: Generate Swagger UI
+      if: inputs.openapi
+      uses: Legion2/swagger-ui-action@eff65dc3f193f0a749872be82f74baa35be0797d #v1
+      with:
+        output: swagger-ui
+        spec-file: openapi.json
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    # 7. Déploiement sur GitHub Pages
+    - name: Deploy to GitHub Pages
+      if: inputs.openapi
+      uses: peaceiris/actions-gh-pages@373f7f263a76c20808c831209c920827a82a2847 #v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./swagger-ui
