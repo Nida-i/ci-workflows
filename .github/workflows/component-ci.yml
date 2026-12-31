@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write   # publication sur la branche gh-pages
+      packages: read    # library--chart, visible seulement dans l'organisation
 
     steps:
     # 1. On récupère le code source
@@ -56,11 +57,16 @@ jobs:
     # 3 ter. On vérifie le chart Helm : lint, puis validation des manifestes contre le schéma Kubernetes.
     # Cas de test du composant, dans deploy/helm/<composant>/ci : *-values.yaml doit passer, *-invalid.yaml doit échouer.
     - name: Check Helm chart
+      env:
+        REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        REGISTRY_USER: ${{ github.actor }}
       run: |
         set -euo pipefail
+        echo "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
         shopt -s nullglob
         CHART="deploy/helm/$COMPONENT"
         validate() { docker run -i --rm "$KUBECONFORM_IMAGE" -strict -summary -; }
+        helm dependency build "$CHART"   # library--chart, à la version de Chart.lock
         helm lint "$CHART"
         echo "Valeurs par défaut"
         helm template ci "$CHART" | validate
