@@ -9,14 +9,16 @@ The component name is the name of the calling repository, in lower case. It is u
 | `component-ci.yml` | Build, tests, image build, chart checks, SonarCloud, OpenAPI documentation |
 | `component-snapshot.yml` | Temporary image of a branch (`X.Y.Z-SNAPSHOT-<sha>`) and cleanup of old ones |
 | `component-release.yml` | Version, image, Helm chart, tag and GitHub Release |
+| `library-ci.yml` | Maven library: version check, build, tests, SonarCloud |
+| `library-release.yml` | Maven library: publication to GitHub Packages, tag and GitHub Release |
 
-## Expected layout
+## Components
+
+Expected layout:
 
 - `pom.xml` at the root: Java 21, Maven.
 - `Dockerfile` that packages the jar found in `target/`.
 - `deploy/helm/<component>`: the Helm chart, usually based on `library--chart`. Commit `Chart.lock`, not the downloaded `charts/` folder. Optional test cases in its `ci/` folder: `*-values.yaml` must render valid manifests, `*-invalid.yaml` must be rejected. Exclude that folder from the package with a `.helmignore` file.
-
-## Usage
 
 Triggers and permissions stay in the calling repository, since a reusable workflow cannot raise them.
 
@@ -71,6 +73,44 @@ jobs:
 ```
 
 The required status check of a calling repository is then named `ci / build-and-test`.
+
+## Maven libraries
+
+A library has no release candidate: feature branches are merged into `main`, which publishes the version written in `pom.xml` (`X.Y.Z`, without `-SNAPSHOT`). CI rejects a change to `pom.xml` or `src/main` that keeps an already published version.
+
+```yaml
+# .github/workflows/ci.yml
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+jobs:
+  ci:
+    uses: Nida-i/ci-workflows/.github/workflows/library-ci.yml@main
+    permissions:
+      contents: read
+      packages: read
+    secrets:
+      sonar_token: ${{ secrets.SONAR_TOKEN }}
+```
+
+```yaml
+# .github/workflows/release.yml
+name: Release
+on:
+  push:
+    branches: [main]
+jobs:
+  release:
+    uses: Nida-i/ci-workflows/.github/workflows/library-release.yml@main
+    permissions:
+      contents: write
+      packages: write
+```
+
+The repository needs a `SONAR_TOKEN` secret, and automatic analysis must be turned off in its SonarCloud project.
 
 ## Changing a workflow
 
