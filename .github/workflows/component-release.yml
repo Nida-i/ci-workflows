@@ -100,6 +100,8 @@ jobs:
 
     # Le jar porte la même version que l'image
     - name: Build and test
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # libraries Maven de l'organisation
       run: |
         mvn -B versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
         mvn -B clean verify

@@ -45,6 +45,8 @@ jobs:
 
     - name: Check version and compute image tag
       id: version
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         POM_VERSION=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
         if [[ "$POM_VERSION" != *-SNAPSHOT ]]; then
@@ -81,6 +83,8 @@ jobs:
 
     - name: Build and test
       if: steps.exists.outputs.found == 'false'
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # libraries Maven de l'organisation
       run: mvn -B clean verify
 
     # provenance désactivée : une seule version de package par snapshot, simple à supprimer

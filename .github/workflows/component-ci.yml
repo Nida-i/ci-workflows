@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write   # publication sur la branche gh-pages
-      packages: read    # library--chart, visible seulement dans l'organisation
+      packages: read    # library--chart et libraries Maven de l'organisation
 
     steps:
     # 1. On récupère le code source
@@ -38,6 +38,7 @@ jobs:
         echo "COMPONENT=${COMPONENT,,}" >> "$GITHUB_ENV"
 
     # 2. On installe Java 21 sur le serveur
+    # Écrit aussi un settings.xml : serveur "github" (libraries Maven), authentifié par la variable GITHUB_TOKEN
     - name: Set up JDK 21
       uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
       with:
@@ -48,6 +49,8 @@ jobs:
     # 3. On lance les tests Maven et on produit le jar
     # Testcontainers démarre lui-même un PostgreSQL éphémère via le Docker du runner
     - name: Build and Test
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: mvn clean verify -B
 
     # 3 bis. On vérifie que l'image Docker se construit (sans la publier : c'est le rôle du workflow Release)
@@ -92,6 +95,8 @@ jobs:
     # 5. Démarrage éphémère de l'API (avec son PostgreSQL Testcontainers) pour extraire la spécification OpenAPI
     - name: Extract OpenAPI JSON
       if: inputs.openapi
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         mvn spring-boot:test-run -B > app.log 2>&1 &
         for _ in $(seq 1 60); do
